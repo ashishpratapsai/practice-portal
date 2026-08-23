@@ -667,9 +667,32 @@ SIGNUP_HTML = """
 OTP_FILE = Path("state/testportal.otp.txt")
 
 
+# DEMO ONLY - a fixed OTP.
+#
+# Set DEMO_OTP=123456 and the portal issues that code every time instead of a
+# random one. This exists for exactly one purpose: recording a screen demo,
+# where you want the text message written and ready to send BEFORE the login
+# starts rather than squinting at a fresh code with a 120-second clock
+# running.
+#
+# It is off by default and must never be set on anything real - a predictable
+# OTP is not a second factor at all, it is a password everyone knows. The
+# startup banner says so out loud precisely so nobody leaves it on by
+# accident.
+DEMO_OTP = os.environ.get("DEMO_OTP", "").strip()
+
+# How long a code stays valid. 120s matches a typical real portal. Raise it
+# for a demo where a human is physically sending a text mid-recording.
+OTP_TTL_SECONDS = int(os.environ.get("OTP_TTL_SECONDS", "120"))
+
+if DEMO_OTP:
+    print(f"  *** DEMO MODE: the OTP is always {DEMO_OTP} ***")
+    print(f"  *** valid for {OTP_TTL_SECONDS}s. Never use this outside a demo. ***")
+
+
 def _issue_otp() -> str:
     """Mint a 6-digit code, remember it, and write it where a test can read it."""
-    code = "".join(secrets.choice(string.digits) for _ in range(6))
+    code = DEMO_OTP or "".join(secrets.choice(string.digits) for _ in range(6))
     session["otp"] = code
     session["otp_issued_at"] = datetime.utcnow().isoformat()
     try:
@@ -695,7 +718,7 @@ def _otp_is_valid(given: str) -> tuple[bool, str]:
     issued = session.get("otp_issued_at")
     if issued:
         age = (datetime.utcnow() - datetime.fromisoformat(issued)).total_seconds()
-        if age > 120:
+        if age > OTP_TTL_SECONDS:
             session.pop("otp", None)
             return False, "That code has expired. Request a new one."
 
