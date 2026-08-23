@@ -1,0 +1,6 @@
+# Only what the practice PORTAL needs. The actor's own dependencies
+# (playwright, pandas) are deliberately not installed on the server -
+# nothing there needs a browser, and it keeps the deploy small and fast.
+flask>=3.0
+pillow>=10.0
+gunicorn>=21.2

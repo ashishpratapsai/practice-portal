@@ -1,0 +1,52 @@
+# Deploy the practice portal to Render's free tier.
+#   1. push this folder to a GitHub repo
+#   2. render.com -> New -> Blueprint -> pick the repo
+#   3. it reads this file and gives you a public https URL
+services:
+  - type: web
+    name: portal-actor-practice
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # ONE worker, deliberately.
+    #
+    # With --workers 2, gunicorn runs two separate processes. Each keeps its
+    # own copy of the CAPTCHA answer (Flask's session cookie is signed, but
+    # this app also stores the answer server-side) and its own SQLite
+    # connection. A CAPTCHA drawn by worker 1 can then be submitted to worker
+    # 2, which has never seen it and rejects a perfectly correct answer.
+    #
+    # The symptom is intermittent "Invalid CAPTCHA" on codes that are right -
+    # indistinguishable from bad OCR, and it wasted real time here. A demo
+    # portal has no traffic to justify two workers, so one it is.
+    startCommand: gunicorn testportal.server:app --bind 0.0.0.0:$PORT --workers 1 --timeout 60
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true          # Render invents one and keeps it stable
+      - key: USERS_DB
+        # /tmp is WIPED on every Render restart (deploy, config change, idle
+        # wake), so accounts signed up through the UI vanish - often within
+        # minutes, and the failure looks exactly like a wrong password.
+        #
+        # Two mitigations, because one is not enough:
+        #   1. The app RE-SEEDS a known account at every boot (see
+        #      seed_user_from_env in testportal/server.py). This is what makes
+        #      the demo login reliable, and it needs no configuration.
+        #   2. If a Render persistent disk is attached, point this at it and
+        #      even UI signups survive. Disks are a paid feature, so the free
+        #      tier keeps /tmp and relies on re-seeding.
+        value: /tmp/testportal_users.db
+
+      # The demo account, recreated at every boot so it can never go missing.
+      # These are DEFAULTED IN CODE too, so the portal works even if nobody
+      # sets them here - a fix that depends on remembering to configure it is
+      # not a fix. Override them here to use different credentials.
+      #
+      # Safe to commit ONLY because this is a throwaway demo portal serving
+      # generated sample data. Never do this for anything real.
+      - key: SEED_USER
+        value: Ashish
+      - key: SEED_PASS
+        value: Ashish123
+      - key: PYTHON_VERSION
+        value: "3.12.4"
